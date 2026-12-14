@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NutriSort AI — ผู้ช่วยเลือกอาหารอัจฉริยะ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <header class="bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 text-white py-9 px-6 shadow-md">
+    <div class="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <span class="inline-block text-xs font-semibold bg-white/20 px-3 py-1 rounded-full mb-2">
+          CAMPAIGN: กินเป็น เห็นผลไว • 4 วินาทีรู้ทันสารอาหาร
+        </span>
+        <h1 class="text-2xl md:text-3xl font-bold">🥗 NutriSort AI: ระบบผู้ช่วยเลือกอาหารอัจฉริยะ</h1>
+        <p class="text-emerald-100 text-sm md:text-base mt-1">
+          คัดแยกและวิเคราะห์ <b>โปรตีน • น้ำตาล • คาร์โบไฮเดรต • ไขมัน</b> พร้อมบันทึกเมนูลงฐานข้อมูลได้ทันที
+        </p>
+      </div>
+      <div id="dbBadge" class="bg-white/15 border border-white/25 px-4 py-2 rounded-xl text-xs font-medium self-start md:self-auto">
+        กำลังตรวจสอบสถานะฐานข้อมูล...
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto p-6 space-y-8">
+    <!-- กล่องวิเคราะห์และบันทึกเมนู -->
+    <section class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h2 class="text-lg md:text-xl font-bold text-emerald-800">🔍 วิเคราะห์และคัดแยกสารอาหาร (กรัมต่อมื้อ)</h2>
+        <button onclick="fillSampleMeal()" type="button" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium">
+          เติมข้อมูลตัวอย่างทดสอบ
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+        <input id="foodName" type="text" placeholder="ชื่อเมนู เช่น ข้าวไก่เทอริยากิ" class="border border-slate-300 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <input id="protein" type="number" min="0" step="0.1" placeholder="โปรตีน (g)" class="border border-slate-300 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <input id="sugar" type="number" min="0" step="0.1" placeholder="น้ำตาล (g)" class="border border-slate-300 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <input id="carbs" type="number" min="0" step="0.1" placeholder="คาร์โบไฮเดรต (g)" class="border border-slate-300 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <input id="fat" type="number" min="0" step="0.1" placeholder="ไขมัน (g)" class="border border-slate-300 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+      </div>
+
+      <div class="flex flex-wrap gap-3 mt-4">
+        <button onclick="analyzeCustom()" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition">
+          คัดแยกสารอาหารทันที
+        </button>
+        <button onclick="saveNewFood()" type="button" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition">
+          + บันทึกเมนูลงฐานข้อมูล
+        </button>
+      </div>
+
+      <div id="customResult" class="mt-4 hidden p-4 bg-emerald-50 rounded-xl border border-emerald-200"></div>
+    </section>
+
+    <!-- ส่วนตัวกรองและค้นหาเมนู -->
+    <section class="space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <h2 class="text-lg md:text-xl font-bold text-slate-800">🍽️ รายการอาหารและการคัดแยกตามเป้าหมาย</h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="searchInput" oninput="handleSearch()" type="text" placeholder="ค้นหาชื่อเมนู..." class="border border-slate-300 bg-white px-3.5 py-1.5 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <button data-goal="all" onclick="setGoal('all')" class="goal-btn px-3.5 py-1.5 rounded-full bg-emerald-600 text-white text-sm font-medium">ทั้งหมด</button>
+          <button data-goal="high-protein" onclick="setGoal('high-protein')" class="goal-btn px-3.5 py-1.5 rounded-full bg-blue-100 text-blue-800 hover:bg-blue-600 hover:text-white text-sm font-medium">💪 โปรตีนสูง</button>
+          <button data-goal="low-sugar" onclick="setGoal('low-sugar')" class="goal-btn px-3.5 py-1.5 rounded-full bg-green-100 text-green-800 hover:bg-green-600 hover:text-white text-sm font-medium">🚫 น้ำตาลต่ำ</button>
+          <button data-goal="low-carb" onclick="setGoal('low-carb')" class="goal-btn px-3.5 py-1.5 rounded-full bg-amber-100 text-amber-800 hover:bg-amber-600 hover:text-white text-sm font-medium">🌾 คาร์บต่ำ</button>
+          <button data-goal="low-fat" onclick="setGoal('low-fat')" class="goal-btn px-3.5 py-1.5 rounded-full bg-purple-100 text-purple-800 hover:bg-purple-600 hover:text-white text-sm font-medium">💧 ไขมันต่ำ</button>
+        </div>
+      </div>
+
+      <div id="foodList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- ส่วนแคมเปญการตลาดดิจิทัล -->
+    <section class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+      <h2 class="text-lg font-bold text-slate-800 mb-3">📣 แผนแคมเปญการตลาดดิจิทัลที่เชื่อมกับระบบ</h2>
+      <div id="campaignBox" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
