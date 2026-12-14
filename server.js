@@ -44,7 +44,7 @@ const SEED_FOODS = [
   {
     id: 4,
     name: 'ชานมไข่มุกหวาน 100%',
-    mealType: 'ของหวาน / เครื่องดื่ม',
+    mealType: 'ของว่าง / เครื่องดื่ม',
     protein: 2,
     sugar: 42,
     carbs: 65,
@@ -62,7 +62,7 @@ const SEED_FOODS = [
   {
     id: 6,
     name: 'โยเกิร์ตกรีกธรรมชาติไม่เติมน้ำตาล',
-    mealType: 'ของว่าง',
+    mealType: 'ของว่าง / เครื่องดื่ม',
     protein: 17,
     sugar: 4,
     carbs: 6,
@@ -89,7 +89,7 @@ const SEED_FOODS = [
   {
     id: 9,
     name: 'อกไก่นึ่งซีอิ๊ว + บรอกโคลี',
-    mealType: 'มื้อเย็น / คุมแป้ง',
+    mealType: 'มื้อเย็น',
     protein: 33,
     sugar: 1.5,
     carbs: 7,
@@ -108,38 +108,46 @@ const SEED_FOODS = [
 
 let localFoods = SEED_FOODS.map((item) => ({ ...item }));
 
-function round1(num) {
-  return Math.round((Number(num) || 0) * 10) / 10;
+function sanitizeNonNegativeNumber(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.round(num * 10) / 10;
+}
+
+function sanitizeText(val, fallback) {
+  const str = String(val ?? '').trim();
+  return str.length > 0 ? str : fallback;
 }
 
 function calcCalories(protein, carbs, fat) {
-  const p = Math.max(0, Number(protein) || 0);
-  const c = Math.max(0, Number(carbs) || 0);
-  const f = Math.max(0, Number(fat) || 0);
+  const p = sanitizeNonNegativeNumber(protein);
+  const c = sanitizeNonNegativeNumber(carbs);
+  const f = sanitizeNonNegativeNumber(fat);
   return Math.round(p * 4 + c * 4 + f * 9);
 }
 
 function calcMacroBreakdown(protein, carbs, fat) {
-  const pCal = (Math.max(0, Number(protein) || 0)) * 4;
-  const cCal = (Math.max(0, Number(carbs) || 0)) * 4;
-  const fCal = (Math.max(0, Number(fat) || 0)) * 9;
-  const total = pCal + cCal + fCal;
+  const pCal = sanitizeNonNegativeNumber(protein) * 4;
+  const cCal = sanitizeNonNegativeNumber(carbs) * 4;
+  const fCal = sanitizeNonNegativeNumber(fat) * 9;
+  const totalCal = pCal + cCal + fCal;
 
-  if (total <= 0) {
+  if (totalCal <= 0) {
     return { proteinPct: 0, carbsPct: 0, fatPct: 0 };
   }
+
   return {
-    proteinPct: Math.round((pCal / total) * 100),
-    carbsPct: Math.round((cCal / total) * 100),
-    fatPct: Math.round((fCal / total) * 100)
+    proteinPct: Math.round((pCal / totalCal) * 100),
+    carbsPct: Math.round((cCal / totalCal) * 100),
+    fatPct: Math.round((fCal / totalCal) * 100)
   };
 }
 
 function classifyMacros(food) {
-  const protein = Number(food.protein) || 0;
-  const sugar = Number(food.sugar) || 0;
-  const carbs = Number(food.carbs) || 0;
-  const fat = Number(food.fat) || 0;
+  const protein = sanitizeNonNegativeNumber(food.protein);
+  const sugar = sanitizeNonNegativeNumber(food.sugar);
+  const carbs = sanitizeNonNegativeNumber(food.carbs);
+  const fat = sanitizeNonNegativeNumber(food.fat);
   const tags = [];
 
   if (protein >= 20) tags.push('โปรตีนสูง');
@@ -159,10 +167,10 @@ function classifyMacros(food) {
 }
 
 function evaluateHealthScore(food) {
-  const protein = Number(food.protein) || 0;
-  const sugar = Number(food.sugar) || 0;
-  const carbs = Number(food.carbs) || 0;
-  const fat = Number(food.fat) || 0;
+  const protein = sanitizeNonNegativeNumber(food.protein);
+  const sugar = sanitizeNonNegativeNumber(food.sugar);
+  const carbs = sanitizeNonNegativeNumber(food.carbs);
+  const fat = sanitizeNonNegativeNumber(food.fat);
 
   let score = 60;
   if (protein >= 25) score += 20;
@@ -197,10 +205,11 @@ function evaluateHealthScore(food) {
 }
 
 function enrichFood(item) {
-  const protein = round1(item.protein);
-  const sugar = round1(item.sugar);
-  const carbs = round1(item.carbs);
-  const fat = round1(item.fat);
+  const protein = sanitizeNonNegativeNumber(item.protein);
+  const sugar = sanitizeNonNegativeNumber(item.sugar);
+  const carbs = sanitizeNonNegativeNumber(item.carbs);
+  const fat = sanitizeNonNegativeNumber(item.fat);
+  const mealType = sanitizeText(item.mealType, 'มื้อทั่วไป');
   const calories = calcCalories(protein, carbs, fat);
   const macroPct = calcMacroBreakdown(protein, carbs, fat);
   const tags = classifyMacros({ protein, sugar, carbs, fat });
@@ -208,7 +217,8 @@ function enrichFood(item) {
 
   return {
     ...item,
-    mealType: item.mealType || 'มื้อทั่วไป',
+    name: sanitizeText(item.name, 'เมนูอาหาร'),
+    mealType,
     protein,
     sugar,
     carbs,
@@ -218,6 +228,11 @@ function enrichFood(item) {
     tags,
     evaluation
   };
+}
+
+function normalizeId(rawId) {
+  const num = Number(rawId);
+  return Number.isInteger(num) && String(num) === String(rawId).trim() ? num : String(rawId).trim();
 }
 
 async function getAllFoods() {
@@ -254,12 +269,12 @@ app.get('/api/foods', async (req, res) => {
       );
     }
 
-    if (goal === 'high-protein') list = list.filter((f) => Number(f.protein) >= 20);
-    if (goal === 'low-sugar') list = list.filter((f) => Number(f.sugar) <= 5);
-    if (goal === 'low-carb') list = list.filter((f) => Number(f.carbs) <= 15);
-    if (goal === 'low-fat') list = list.filter((f) => Number(f.fat) <= 5);
+    if (goal === 'high-protein') list = list.filter((f) => sanitizeNonNegativeNumber(f.protein) >= 20);
+    if (goal === 'low-sugar') list = list.filter((f) => sanitizeNonNegativeNumber(f.sugar) <= 5);
+    if (goal === 'low-carb') list = list.filter((f) => sanitizeNonNegativeNumber(f.carbs) <= 15);
+    if (goal === 'low-fat') list = list.filter((f) => sanitizeNonNegativeNumber(f.fat) <= 5);
 
-    let enriched = list.map(enrichFood);
+    const enriched = list.map(enrichFood);
 
     if (sort === 'protein-desc') enriched.sort((a, b) => b.protein - a.protein);
     else if (sort === 'sugar-asc') enriched.sort((a, b) => a.sugar - b.sugar);
@@ -279,32 +294,33 @@ app.get('/api/foods', async (req, res) => {
 });
 
 app.post('/api/analyze', (req, res) => {
-  const { name, mealType, protein, sugar, carbs, fat } = req.body || {};
-  const base = {
-    name: String(name || 'เมนูที่กำลังวิเคราะห์').trim() || 'เมนูที่กำลังวิเคราะห์',
-    mealType: String(mealType || 'มื้อทั่วไป').trim() || 'มื้อทั่วไป',
-    protein: Math.max(0, Number(protein) || 0),
-    sugar: Math.max(0, Number(sugar) || 0),
-    carbs: Math.max(0, Number(carbs) || 0),
-    fat: Math.max(0, Number(fat) || 0)
+  const body = req.body || {};
+  const draft = {
+    name: sanitizeText(body.name, 'เมนูที่กำลังวิเคราะห์'),
+    mealType: sanitizeText(body.mealType, 'มื้อทั่วไป'),
+    protein: sanitizeNonNegativeNumber(body.protein),
+    sugar: sanitizeNonNegativeNumber(body.sugar),
+    carbs: sanitizeNonNegativeNumber(body.carbs),
+    fat: sanitizeNonNegativeNumber(body.fat)
   };
-  res.json(enrichFood(base));
+  res.json(enrichFood(draft));
 });
 
 app.post('/api/foods', async (req, res) => {
   try {
-    const { name, mealType, protein, sugar, carbs, fat } = req.body || {};
-    if (!name || !String(name).trim()) {
+    const body = req.body || {};
+    const cleanName = String(body.name || '').trim();
+    if (!cleanName) {
       return res.status(400).json({ error: 'กรุณาระบุชื่อเมนูอาหารก่อนบันทึก' });
     }
 
     const newItem = {
-      name: String(name).trim(),
-      mealType: String(mealType || 'มื้อทั่วไป').trim() || 'มื้อทั่วไป',
-      protein: Math.max(0, round1(protein)),
-      sugar: Math.max(0, round1(sugar)),
-      carbs: Math.max(0, round1(carbs)),
-      fat: Math.max(0, round1(fat))
+      name: cleanName,
+      mealType: sanitizeText(body.mealType, 'มื้อทั่วไป'),
+      protein: sanitizeNonNegativeNumber(body.protein),
+      sugar: sanitizeNonNegativeNumber(body.sugar),
+      carbs: sanitizeNonNegativeNumber(body.carbs),
+      fat: sanitizeNonNegativeNumber(body.fat)
     };
 
     if (hasSupabase) {
@@ -321,19 +337,65 @@ app.post('/api/foods', async (req, res) => {
 
     const created = { id: Date.now(), ...newItem };
     localFoods = [created, ...localFoods];
-    res.status(201).json(enrichFood(created));
+    return res.status(201).json(enrichFood(created));
   } catch (err) {
-    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการเพิ่มเมนู', detail: err.message });
+    return res.status(500).json({ error: 'เกิดข้อผิดพลาดในการเพิ่มเมนู', detail: err.message });
+  }
+});
+
+app.put('/api/foods/:id', async (req, res) => {
+  try {
+    const targetId = normalizeId(req.params.id);
+    const body = req.body || {};
+    const cleanName = String(body.name || '').trim();
+
+    if (!cleanName) {
+      return res.status(400).json({ error: 'กรุณาระบุชื่อเมนูอาหารก่อนบันทึกการแก้ไข' });
+    }
+
+    const updatedFields = {
+      name: cleanName,
+      mealType: sanitizeText(body.mealType, 'มื้อทั่วไป'),
+      protein: sanitizeNonNegativeNumber(body.protein),
+      sugar: sanitizeNonNegativeNumber(body.sugar),
+      carbs: sanitizeNonNegativeNumber(body.carbs),
+      fat: sanitizeNonNegativeNumber(body.fat)
+    };
+
+    if (hasSupabase) {
+      const { data, error } = await supabase
+        .from('foods')
+        .update(updatedFields)
+        .eq('id', targetId)
+        .select()
+        .single();
+
+      if (error) {
+        return res.status(500).json({ error: 'แก้ไขข้อมูลบน Supabase ไม่สำเร็จ', detail: error.message });
+      }
+      if (!data) {
+        return res.status(404).json({ error: 'ไม่พบเมนูที่ต้องการแก้ไข' });
+      }
+      return res.json(enrichFood(data));
+    }
+
+    const idx = localFoods.findIndex((item) => String(item.id) === String(targetId));
+    if (idx === -1) {
+      return res.status(404).json({ error: 'ไม่พบเมนูที่ต้องการแก้ไข' });
+    }
+
+    localFoods[idx] = { ...localFoods[idx], ...updatedFields };
+    return res.json(enrichFood(localFoods[idx]));
+  } catch (err) {
+    return res.status(500).json({ error: 'เกิดข้อผิดพลาดในการแก้ไขเมนู', detail: err.message });
   }
 });
 
 app.delete('/api/foods/:id', async (req, res) => {
   try {
-    const rawId = req.params.id;
-    const numericId = Number(rawId);
+    const targetId = normalizeId(req.params.id);
 
     if (hasSupabase) {
-      const targetId = Number.isFinite(numericId) ? numericId : rawId;
       const { data, error } = await supabase
         .from('foods')
         .delete()
@@ -349,16 +411,16 @@ app.delete('/api/foods/:id', async (req, res) => {
       return res.json({ deleted: true, id: targetId });
     }
 
-    const beforeLength = localFoods.length;
-    localFoods = localFoods.filter((item) => String(item.id) !== String(rawId));
+    const beforeLen = localFoods.length;
+    localFoods = localFoods.filter((item) => String(item.id) !== String(targetId));
 
-    if (localFoods.length === beforeLength) {
+    if (localFoods.length === beforeLen) {
       return res.status(404).json({ error: 'ไม่พบเมนูที่ต้องการลบ' });
     }
 
-    res.json({ deleted: true, id: rawId });
+    return res.json({ deleted: true, id: targetId });
   } catch (err) {
-    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการลบเมนู', detail: err.message });
+    return res.status(500).json({ error: 'เกิดข้อผิดพลาดในการลบเมนู', detail: err.message });
   }
 });
 
@@ -375,10 +437,10 @@ app.post('/api/foods/reset-seed', async (req, res) => {
     }
 
     return res.status(400).json({
-      error: 'โหมด Supabase เปิดใช้งานอยู่ แนะนำให้จัดการข้อมูลผ่านตาราง foods บน Supabase โดยตรง'
+      error: 'โหมด Supabase เปิดใช้งานอยู่ กรุณาจัดการข้อมูลผ่านตาราง foods บน Supabase โดยตรง'
     });
   } catch (err) {
-    res.status(500).json({ error: 'ไม่สามารถรีเซ็ตข้อมูลตัวอย่างได้', detail: err.message });
+    return res.status(500).json({ error: 'ไม่สามารถรีเซ็ตข้อมูลตัวอย่างได้', detail: err.message });
   }
 });
 
@@ -394,7 +456,7 @@ app.get('/api/campaign', (req, res) => {
       {
         channel: 'Facebook / IG Ads',
         hook: 'สไลด์ 4 การ์ด 4 สารอาหารหลัก: โปรตีนสูง • น้ำตาลต่ำ • คาร์บต่ำ • ไขมันต่ำ',
-        cta: 'กดเข้าหน้าเพิ่มเมนูแล้วทดลองคำนวณมื้อนี้'
+        cta: 'กดเข้าหน้าเพิ่มและจัดการเมนูเพื่อทดลองคำนวณมื้อนี้'
       },
       {
         channel: 'LINE OA',

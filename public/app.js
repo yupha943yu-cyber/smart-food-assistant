@@ -1,6 +1,7 @@
 let activePage = 'menu';
 let currentGoal = 'all';
 let currentSort = 'default';
+let allFoodsCache = [];
 let pendingDelete = null;
 let toastTimer = null;
 
@@ -41,6 +42,7 @@ function switchPage(pageName) {
     menuTab.className =
       'page-tab inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition bg-white/15 text-white hover:bg-white/25';
     window.location.hash = '#add';
+    renderManageList();
   } else {
     addSection.classList.add('hidden');
     menuSection.classList.remove('hidden');
@@ -57,6 +59,7 @@ function switchPage(pageName) {
 
 function readFormValues() {
   return {
+    id: document.getElementById('editingFoodId').value.trim(),
     name: document.getElementById('foodName').value.trim(),
     mealType: document.getElementById('mealType').value,
     protein: Number(document.getElementById('protein').value) || 0,
@@ -66,7 +69,28 @@ function readFormValues() {
   };
 }
 
-function clearForm() {
+function syncFormModeUI(isEditing, foodName = '') {
+  const badge = document.getElementById('formModeBadge');
+  const heading = document.getElementById('formHeading');
+  const submitBtn = document.getElementById('submitFoodBtn');
+
+  if (isEditing) {
+    badge.textContent = `โหมดแก้ไขเมนู: ${foodName}`;
+    badge.className =
+      'text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2.5 py-1 rounded-md';
+    heading.textContent = `✏️ แก้ไขข้อมูลเมนู "${foodName}"`;
+    submitBtn.textContent = '💾 บันทึกการแก้ไข';
+  } else {
+    badge.textContent = 'โหมดเพิ่มเมนูใหม่';
+    badge.className =
+      'text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md';
+    heading.textContent = '➕ หน้าเพิ่มข้อมูลและวิเคราะห์สารอาหาร';
+    submitBtn.textContent = '+ บันทึกเมนูใหม่';
+  }
+}
+
+function cancelEditMode() {
+  document.getElementById('editingFoodId').value = '';
   document.getElementById('foodName').value = '';
   document.getElementById('mealType').value = 'มื้อกลางวัน';
   document.getElementById('protein').value = '';
@@ -74,9 +98,32 @@ function clearForm() {
   document.getElementById('carbs').value = '';
   document.getElementById('fat').value = '';
   document.getElementById('customResult').classList.add('hidden');
+  syncFormModeUI(false);
+}
+
+function startEditFood(id) {
+  const target = allFoodsCache.find((item) => String(item.id) === String(id));
+  if (!target) {
+    showToast('ไม่พบข้อมูลเมนูที่ต้องการแก้ไข', 'error');
+    return;
+  }
+
+  switchPage('add');
+  document.getElementById('editingFoodId').value = String(target.id);
+  document.getElementById('foodName').value = target.name || '';
+  document.getElementById('mealType').value = target.mealType || 'มื้อกลางวัน';
+  document.getElementById('protein').value = target.protein ?? 0;
+  document.getElementById('sugar').value = target.sugar ?? 0;
+  document.getElementById('carbs').value = target.carbs ?? 0;
+  document.getElementById('fat').value = target.fat ?? 0;
+
+  syncFormModeUI(true, target.name || '');
+  analyzeCustom();
+  showToast(`โหลดเมนู "${target.name}" เข้าสู่โหมดแก้ไขแล้ว`);
 }
 
 function fillSampleMeal() {
+  cancelEditMode();
   document.getElementById('foodName').value = 'สเต็กอกไก่ + มันหวานอบ';
   document.getElementById('mealType').value = 'หลังออกกำลังกาย';
   document.getElementById('protein').value = 34;
@@ -158,15 +205,16 @@ async function copyFoodSummary(food) {
   }
 }
 
-async function loadFoods() {
-  const q = encodeURIComponent(document.getElementById('searchInput').value.trim());
-  const sort = encodeURIComponent(currentSort);
-  const res = await fetch(`/api/foods?goal=${currentGoal}&q=${q}&sort=${sort}`);
-  const data = await res.json();
+function copyById(id) {
+  const item = allFoodsCache.find((f) => String(f.id) === String(id));
+  if (item) copyFoodSummary(item);
+}
+
+// เรนเดอร์เฉพาะหน้าแสดงเมนู (ห้ามมีปุ่มแก้ไขหรือปุ่มลบในหน้านี้)
+function renderDisplayMenuList(items) {
   const container = document.getElementById('foodList');
   const countBadge = document.getElementById('resultCount');
   const navCountBadge = document.getElementById('navCountBadge');
-  const items = data.items || [];
 
   countBadge.textContent = `${items.length} เมนู`;
   navCountBadge.textContent = `${items.length}`;
@@ -196,8 +244,6 @@ async function loadFoods() {
     `;
     return;
   }
-
-  window.__loadedFoodsMap = new Map(items.map((f) => [String(f.id), f]));
 
   container.innerHTML = items
     .map((f) => {
@@ -266,23 +312,13 @@ async function loadFoods() {
                 .join('')}
             </div>
 
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onclick="copyById('${escapeHtml(String(f.id))}')"
-                class="text-xs font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg transition"
-              >
-                คัดลอก
-              </button>
-              <button
-                type="button"
-                onclick="openDeleteModal('${encodeURIComponent(String(f.id))}', '${encodeURIComponent(String(f.name ?? ''))}')"
-                title="ลบเมนูนี้"
-                class="text-xs font-semibold text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 px-2.5 py-1 rounded-lg transition"
-              >
-                ลบ
-              </button>
-            </div>
+            <button
+              type="button"
+              onclick="copyById('${escapeHtml(String(f.id))}')"
+              class="text-xs font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg transition shrink-0"
+            >
+              คัดลอกสรุป
+            </button>
           </div>
         </article>
       `;
@@ -290,9 +326,87 @@ async function loadFoods() {
     .join('');
 }
 
-function copyById(id) {
-  const item = window.__loadedFoodsMap?.get(String(id));
-  if (item) copyFoodSummary(item);
+// เรนเดอร์รายการสำหรับแก้ไขและลบในหน้าใส่ข้อมูลเท่านั้น
+function renderManageList() {
+  const box = document.getElementById('manageFoodList');
+  if (!box) return;
+
+  const filterText = String(document.getElementById('manageSearchInput')?.value || '')
+    .trim()
+    .toLowerCase();
+
+  const filtered = filterText
+    ? allFoodsCache.filter(
+        (item) =>
+          String(item.name || '').toLowerCase().includes(filterText) ||
+          String(item.mealType || '').toLowerCase().includes(filterText)
+      )
+    : allFoodsCache;
+
+  if (!filtered.length) {
+    box.innerHTML = `
+      <div class="p-6 text-center text-sm text-slate-500">
+        ไม่พบรายการเมนูที่ตรงกับคำค้นหาสำหรับแก้ไขหรือลบ
+      </div>
+    `;
+    return;
+  }
+
+  box.innerHTML = filtered
+    .map((f) => {
+      const safeName = escapeHtml(f.name);
+      const safeMealType = escapeHtml(f.mealType || 'มื้อทั่วไป');
+      const safeId = escapeHtml(String(f.id));
+
+      return `
+        <div class="p-4 bg-white hover:bg-slate-50/70 transition flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-slate-900 text-sm sm:text-base">${safeName}</span>
+              <span class="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">
+                ${safeMealType}
+              </span>
+              <span class="text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md">
+                ${f.calories} kcal
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">
+              โปรตีน ${f.protein}g • น้ำตาล ${f.sugar}g • คาร์บ ${f.carbs}g • ไขมัน ${f.fat}g
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onclick="startEditFood('${safeId}')"
+              class="text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-lg transition"
+            >
+              แก้ไข
+            </button>
+            <button
+              type="button"
+              onclick="openDeleteModal('${encodeURIComponent(String(f.id))}', '${encodeURIComponent(String(f.name ?? ''))}')"
+              class="text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white border border-rose-200 px-3 py-1.5 rounded-lg transition"
+            >
+              ลบ
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+async function loadFoods() {
+  const q = encodeURIComponent(document.getElementById('searchInput').value.trim());
+  const sort = encodeURIComponent(currentSort);
+  const res = await fetch(`/api/foods?goal=${currentGoal}&q=${q}&sort=${sort}`);
+  const data = await res.json();
+  const items = data.items || [];
+
+  allFoodsCache = items;
+  renderDisplayMenuList(items);
+  renderManageList();
 }
 
 async function resetFilters() {
@@ -312,6 +426,7 @@ async function resetSeedFoods() {
       showToast(data.error || 'ไม่สามารถรีเซ็ตข้อมูลได้', 'error');
       return;
     }
+    cancelEditMode();
     await resetFilters();
     showToast('รีเซ็ตข้อมูลตัวอย่างเริ่มต้นเรียบร้อยแล้ว');
   } catch {
@@ -352,6 +467,10 @@ async function confirmDeleteFood() {
     if (!res.ok) {
       showToast(data.error || 'ลบเมนูไม่สำเร็จ', 'error');
       return;
+    }
+
+    if (String(document.getElementById('editingFoodId').value) === String(id)) {
+      cancelEditMode();
     }
 
     closeDeleteModal();
@@ -412,7 +531,7 @@ async function analyzeCustom() {
   showToast(`วิเคราะห์ "${data.name}" เสร็จแล้ว`);
 }
 
-async function saveNewFood(goToMenuAfterSave = false) {
+async function submitFoodForm(goToMenuAfterSave = false) {
   const payload = readFormValues();
   if (!payload.name) {
     showToast('กรุณากรอกชื่อเมนูอาหารก่อนบันทึกครับ', 'error');
@@ -420,20 +539,37 @@ async function saveNewFood(goToMenuAfterSave = false) {
     return;
   }
 
-  const res = await fetch('/api/foods', {
-    method: 'POST',
+  const isEditing = Boolean(payload.id);
+  const url = isEditing ? `/api/foods/${encodeURIComponent(payload.id)}` : '/api/foods';
+  const method = isEditing ? 'PUT' : 'POST';
+
+  const res = await fetch(url, {
+    method,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
+    body: JSON.stringify({
+      name: payload.name,
+      mealType: payload.mealType,
+      protein: payload.protein,
+      sugar: payload.sugar,
+      carbs: payload.carbs,
+      fat: payload.fat
+    })
   });
   const data = await res.json();
 
   if (!res.ok) {
-    showToast(data.error || 'บันทึกเมนูไม่สำเร็จ', 'error');
+    showToast(data.error || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
     return;
   }
 
+  if (isEditing) {
+    cancelEditMode();
+    showToast(`อัปเดตเมนู "${data.name}" เรียบร้อยแล้ว`);
+  } else {
+    showToast(`บันทึกเมนู "${data.name}" เรียบร้อยแล้ว`);
+  }
+
   await loadFoods();
-  showToast(`บันทึกเมนู "${data.name}" เรียบร้อยแล้ว`);
 
   if (goToMenuAfterSave) {
     switchPage('menu');
@@ -460,6 +596,7 @@ async function loadCampaign() {
 
 const initialHash = window.location.hash === '#add' ? 'add' : 'menu';
 switchPage(initialHash);
+syncFormModeUI(false);
 checkHealth();
 updateGoalButtons();
 loadFoods();
