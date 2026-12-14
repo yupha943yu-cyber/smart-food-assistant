@@ -13,6 +13,9 @@ const supabase = hasSupabase
   ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY)
   : null;
 
+// รหัสยืนยันการเพิ่มเมนูอาหาร (ค่าเริ่มต้นคือ 051)
+const ADD_FOOD_CODE = String(process.env.ADD_FOOD_PIN || '051').trim();
+
 const SEED_FOODS = [
   {
     id: 1,
@@ -250,6 +253,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     databaseMode: hasSupabase ? 'supabase-postgresql' : 'local-memory-fallback',
+    addCodeRequired: true,
     totalSeedCount: SEED_FOODS.length,
     timestamp: new Date().toISOString()
   });
@@ -309,6 +313,15 @@ app.post('/api/analyze', (req, res) => {
 app.post('/api/foods', async (req, res) => {
   try {
     const body = req.body || {};
+    const providedCode = String(body.addCode ?? req.headers['x-add-code'] ?? '').trim();
+
+    if (!providedCode) {
+      return res.status(401).json({ error: 'กรุณากรอกรหัสยืนยันการเพิ่มเมนูอาหาร (051)' });
+    }
+    if (providedCode !== ADD_FOOD_CODE) {
+      return res.status(403).json({ error: 'รหัสยืนยันการเพิ่มเมนูอาหารไม่ถูกต้อง' });
+    }
+
     const cleanName = String(body.name || '').trim();
     if (!cleanName) {
       return res.status(400).json({ error: 'กรุณาระบุชื่อเมนูอาหารก่อนบันทึก' });

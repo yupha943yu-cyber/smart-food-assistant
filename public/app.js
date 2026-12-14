@@ -65,7 +65,8 @@ function readFormValues() {
     protein: Number(document.getElementById('protein').value) || 0,
     sugar: Number(document.getElementById('sugar').value) || 0,
     carbs: Number(document.getElementById('carbs').value) || 0,
-    fat: Number(document.getElementById('fat').value) || 0
+    fat: Number(document.getElementById('fat').value) || 0,
+    addCode: document.getElementById('addFoodCode').value.trim()
   };
 }
 
@@ -97,6 +98,7 @@ function cancelEditMode() {
   document.getElementById('sugar').value = '';
   document.getElementById('carbs').value = '';
   document.getElementById('fat').value = '';
+  document.getElementById('addFoodCode').value = '';
   document.getElementById('customResult').classList.add('hidden');
   syncFormModeUI(false);
 }
@@ -130,6 +132,7 @@ function fillSampleMeal() {
   document.getElementById('sugar').value = 4;
   document.getElementById('carbs').value = 26;
   document.getElementById('fat').value = 6;
+  document.getElementById('addFoodCode').value = '051';
   analyzeCustom();
 }
 
@@ -210,7 +213,6 @@ function copyById(id) {
   if (item) copyFoodSummary(item);
 }
 
-// เรนเดอร์เฉพาะหน้าแสดงเมนู (ห้ามมีปุ่มแก้ไขหรือปุ่มลบในหน้านี้)
 function renderDisplayMenuList(items) {
   const container = document.getElementById('foodList');
   const countBadge = document.getElementById('resultCount');
@@ -326,7 +328,6 @@ function renderDisplayMenuList(items) {
     .join('');
 }
 
-// เรนเดอร์รายการสำหรับแก้ไขและลบในหน้าใส่ข้อมูลเท่านั้น
 function renderManageList() {
   const box = document.getElementById('manageFoodList');
   if (!box) return;
@@ -540,6 +541,20 @@ async function submitFoodForm(goToMenuAfterSave = false) {
   }
 
   const isEditing = Boolean(payload.id);
+
+  if (!isEditing) {
+    if (!payload.addCode) {
+      showToast('กรุณากรอกรหัสยืนยันการเพิ่มเมนูอาหาร (051)', 'error');
+      document.getElementById('addFoodCode').focus();
+      return;
+    }
+    if (payload.addCode !== '051') {
+      showToast('รหัสเพิ่มเมนูไม่ถูกต้อง (ต้องเป็น 051)', 'error');
+      document.getElementById('addFoodCode').focus();
+      return;
+    }
+  }
+
   const url = isEditing ? `/api/foods/${encodeURIComponent(payload.id)}` : '/api/foods';
   const method = isEditing ? 'PUT' : 'POST';
 
@@ -552,7 +567,8 @@ async function submitFoodForm(goToMenuAfterSave = false) {
       protein: payload.protein,
       sugar: payload.sugar,
       carbs: payload.carbs,
-      fat: payload.fat
+      fat: payload.fat,
+      addCode: payload.addCode
     })
   });
   const data = await res.json();
@@ -566,6 +582,7 @@ async function submitFoodForm(goToMenuAfterSave = false) {
     cancelEditMode();
     showToast(`อัปเดตเมนู "${data.name}" เรียบร้อยแล้ว`);
   } else {
+    document.getElementById('addFoodCode').value = '';
     showToast(`บันทึกเมนู "${data.name}" เรียบร้อยแล้ว`);
   }
 
