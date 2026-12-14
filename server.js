@@ -48,13 +48,18 @@ function classifyMacros(food) {
 
 // คำนวณพลังงานแคลอรีจากโปรตีน (4), คาร์โบไฮเดรต (4), ไขมัน (9)
 function calcCalories(protein, carbs, fat) {
-  return Math.round((Number(protein) || 0) * 4 + (Number(carbs) || 0) * 4 + (Number(fat) || 0) * 9);
+  return Math.round(
+    (Number(protein) || 0) * 4 + (Number(carbs) || 0) * 4 + (Number(fat) || 0) * 9
+  );
 }
 
 // ดึงรายการอาหารทั้งหมดจาก Supabase หรือข้อมูลสำรอง
 async function getAllFoods() {
   if (hasSupabase) {
-    const { data, error } = await supabase.from('foods').select('*').order('id', { ascending: true });
+    const { data, error } = await supabase
+      .from('foods')
+      .select('*')
+      .order('id', { ascending: true });
     if (!error && Array.isArray(data)) return data;
   }
   return localFoods;
@@ -130,8 +135,14 @@ app.post('/api/foods', async (req, res) => {
     newItem.calories = calcCalories(newItem.protein, newItem.carbs, newItem.fat);
 
     if (hasSupabase) {
-      const { data, error } = await supabase.from('foods').insert([newItem]).select().single();
-      if (error) return res.status(500).json({ error: 'บันทึกข้อมูลลง Supabase ไม่สำเร็จ', detail: error.message });
+      const { data, error } = await supabase
+        .from('foods')
+        .insert([newItem])
+        .select()
+        .single();
+      if (error) {
+        return res.status(500).json({ error: 'บันทึกข้อมูลลง Supabase ไม่สำเร็จ', detail: error.message });
+      }
       return res.status(201).json({ ...data, tags: classifyMacros(data) });
     }
 
@@ -143,19 +154,69 @@ app.post('/api/foods', async (req, res) => {
   }
 });
 
+// API: ลบเมนูตาม id (ทั้งใน Supabase และโหมดสำรองในเครื่อง)
+app.delete('/api/foods/:id', async (req, res) => {
+  try {
+    const rawId = req.params.id;
+    const numericId = Number(rawId);
+
+    if (hasSupabase) {
+      const targetId = Number.isFinite(numericId) ? numericId : rawId;
+      const { data, error } = await supabase
+        .from('foods')
+        .delete()
+        .eq('id', targetId)
+        .select();
+
+      if (error) {
+        return res.status(500).json({ error: 'ลบข้อมูลบน Supabase ไม่สำเร็จ', detail: error.message });
+      }
+      if (!data || data.length === 0) {
+        return res.status(404).json({ error: 'ไม่พบเมนูที่ต้องการลบ' });
+      }
+      return res.json({ deleted: true, id: targetId });
+    }
+
+    const beforeLength = localFoods.length;
+    localFoods = localFoods.filter((item) => String(item.id) !== String(rawId));
+
+    if (localFoods.length === beforeLength) {
+      return res.status(404).json({ error: 'ไม่พบเมนูที่ต้องการลบ' });
+    }
+
+    res.json({ deleted: true, id: rawId });
+  } catch (err) {
+    res.status(500).json({ error: 'เกิดข้อผิดพลาดในการลบเมนู', detail: err.message });
+  }
+});
+
 // API: ข้อเสนอแคมเปญการตลาดดิจิทัล
 app.get('/api/campaign', (req, res) => {
   res.json({
     campaignName: 'กินเป็น เห็นผลไว — 4 วินาทีรู้ทัน โปรตีน น้ำตาล คาร์บ ไขมัน',
     channels: [
-      { channel: 'TikTok / Reels', hook: 'เทียบเมนูยอดนิยมกับเมนูสุขภาพผ่านเว็บแอปใน 15 วินาที', cta: 'เช็กมื้อเที่ยงฟรีที่ลิงก์หน้าโปรไฟล์' },
-      { channel: 'Facebook / IG Ads', hook: 'สไลด์ 4 การ์ด 4 สารอาหารหลัก: โปรตีนสูง • น้ำตาลต่ำ • คาร์บต่ำ • ไขมันต่ำ', cta: 'กดทดลองคัดแยกสารอาหารของมื้อนี้' },
-      { channel: 'LINE OA', hook: 'ปุ่มริชเมนู "สแกนสารอาหารมื้อนี้" แจ้งเตือนเช็กมื้ออาหารทุกวัน', cta: 'พิมพ์ชื่อเมนูหรือกดปุ่มคัดแยกเป้าหมาย' }
+      {
+        channel: 'TikTok / Reels',
+        hook: 'เทียบเมนูยอดนิยมกับเมนูสุขภาพผ่านเว็บแอปใน 15 วินาที',
+        cta: 'เช็กมื้อเที่ยงฟรีที่ลิงก์หน้าโปรไฟล์'
+      },
+      {
+        channel: 'Facebook / IG Ads',
+        hook: 'สไลด์ 4 การ์ด 4 สารอาหารหลัก: โปรตีนสูง • น้ำตาลต่ำ • คาร์บต่ำ • ไขมันต่ำ',
+        cta: 'กดทดลองคัดแยกสารอาหารของมื้อนี้'
+      },
+      {
+        channel: 'LINE OA',
+        hook: 'ปุ่มริชเมนู "สแกนสารอาหารมื้อนี้" แจ้งเตือนเช็กมื้ออาหารทุกวัน',
+        cta: 'พิมพ์ชื่อเมนูหรือกดปุ่มคัดแยกเป้าหมาย'
+      }
     ]
   });
 });
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-  console.log(`NutriSort AI running on http://localhost:${PORT} (${hasSupabase ? 'Supabase' : 'Local Mode'})`);
+  console.log(
+    `NutriSort AI running on http://localhost:${PORT} (${hasSupabase ? 'Supabase' : 'Local Mode'})`
+  );
 });

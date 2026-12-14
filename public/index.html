@@ -3,81 +3,267 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NutriSort AI — ผู้ช่วยเลือกอาหารอัจฉริยะ</title>
+  <title>NutriSort AI — ระบบผู้ช่วยเลือกอาหารอัจฉริยะ</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen">
-  <header class="bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 text-white py-9 px-6 shadow-md">
-    <div class="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+<body class="bg-slate-100/80 text-slate-800 min-h-screen flex flex-col">
+  <!-- Toast Notification -->
+  <div
+    id="toast"
+    class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl bg-slate-900 text-white px-4 py-3 text-sm font-medium shadow-xl border border-slate-700"
+  ></div>
+
+  <!-- Confirm Delete Modal -->
+  <div
+    id="deleteModal"
+    class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-4"
+  >
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center gap-3 mb-3">
+        <span class="flex h-10 w-10 items-center justify-center rounded-full bg-rose-100 text-rose-600 text-lg font-bold">
+          !
+        </span>
+        <div>
+          <h3 class="text-base font-bold text-slate-900">ยืนยันการลบเมนูอาหาร</h3>
+          <p class="text-xs text-slate-500">การลบจะนำเมนูนี้ออกจากรายการทันที</p>
+        </div>
+      </div>
+      <p class="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-5">
+        ต้องการลบเมนู <span id="deleteTargetName" class="font-bold text-rose-700"></span> ใช่หรือไม่?
+      </p>
+      <div class="flex justify-end gap-2.5">
+        <button
+          type="button"
+          onclick="closeDeleteModal()"
+          class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition"
+        >
+          ยกเลิก
+        </button>
+        <button
+          id="confirmDeleteBtn"
+          type="button"
+          onclick="confirmDeleteFood()"
+          class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition"
+        >
+          ลบเมนูนี้
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-700 text-white py-9 px-6 shadow-md">
+    <div class="max-w-6xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
       <div>
-        <span class="inline-block text-xs font-semibold bg-white/20 px-3 py-1 rounded-full mb-2">
+        <span class="inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 border border-white/20 px-3 py-1 rounded-full mb-2.5">
           CAMPAIGN: กินเป็น เห็นผลไว • 4 วินาทีรู้ทันสารอาหาร
         </span>
-        <h1 class="text-2xl md:text-3xl font-bold">🥗 NutriSort AI: ระบบผู้ช่วยเลือกอาหารอัจฉริยะ</h1>
-        <p class="text-emerald-100 text-sm md:text-base mt-1">
-          คัดแยกและวิเคราะห์ <b>โปรตีน • น้ำตาล • คาร์โบไฮเดรต • ไขมัน</b> พร้อมบันทึกเมนูลงฐานข้อมูลได้ทันที
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+          🥗 NutriSort AI: ระบบผู้ช่วยเลือกอาหารอัจฉริยะ
+        </h1>
+        <p class="text-emerald-100 text-sm sm:text-base mt-1.5 max-w-2xl">
+          คัดแยกและวิเคราะห์ <b>โปรตีน • น้ำตาล • คาร์โบไฮเดรต • ไขมัน</b> พร้อมค้นหา กรองเป้าหมาย และจัดการรายการเมนูได้ครบในที่เดียว
         </p>
       </div>
-      <div id="dbBadge" class="bg-white/15 border border-white/25 px-4 py-2 rounded-xl text-xs font-medium self-start md:self-auto">
+      <div
+        id="dbBadge"
+        class="bg-white/15 backdrop-blur-sm border border-white/25 px-4 py-2.5 rounded-xl text-xs font-semibold self-start lg:self-auto shrink-0"
+      >
         กำลังตรวจสอบสถานะฐานข้อมูล...
       </div>
     </div>
   </header>
 
-  <main class="max-w-6xl mx-auto p-6 space-y-8">
-    <!-- กล่องวิเคราะห์และบันทึกเมนู -->
-    <section class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h2 class="text-lg md:text-xl font-bold text-emerald-800">🔍 วิเคราะห์และคัดแยกสารอาหาร (กรัมต่อมื้อ)</h2>
-        <button onclick="fillSampleMeal()" type="button" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium">
-          เติมข้อมูลตัวอย่างทดสอบ
-        </button>
+  <!-- Main Content -->
+  <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-7 space-y-7 flex-1">
+    <!-- Summary Strip (4 Macros Overview) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm">
+        <div class="text-xs font-semibold text-blue-700 bg-blue-50 inline-block px-2.5 py-0.5 rounded-full">
+          💪 โปรตีนสูง
+        </div>
+        <div class="text-lg font-extrabold text-slate-900 mt-2">≥ 20 กรัม / มื้อ</div>
+        <p class="text-xs text-slate-500 mt-0.5">ช่วยเสริมกล้ามเนื้อและอยู่ท้อง</p>
       </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-        <input id="foodName" type="text" placeholder="ชื่อเมนู เช่น ข้าวไก่เทอริยากิ" class="border border-slate-300 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-        <input id="protein" type="number" min="0" step="0.1" placeholder="โปรตีน (g)" class="border border-slate-300 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-        <input id="sugar" type="number" min="0" step="0.1" placeholder="น้ำตาล (g)" class="border border-slate-300 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-        <input id="carbs" type="number" min="0" step="0.1" placeholder="คาร์โบไฮเดรต (g)" class="border border-slate-300 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-        <input id="fat" type="number" min="0" step="0.1" placeholder="ไขมัน (g)" class="border border-slate-300 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm">
+        <div class="text-xs font-semibold text-emerald-700 bg-emerald-50 inline-block px-2.5 py-0.5 rounded-full">
+          🚫 น้ำตาลต่ำ
+        </div>
+        <div class="text-lg font-extrabold text-slate-900 mt-2">≤ 5 กรัม / มื้อ</div>
+        <p class="text-xs text-slate-500 mt-0.5">ลดน้ำตาลแฝงและคุมระดับพลังงาน</p>
       </div>
-
-      <div class="flex flex-wrap gap-3 mt-4">
-        <button onclick="analyzeCustom()" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition">
-          คัดแยกสารอาหารทันที
-        </button>
-        <button onclick="saveNewFood()" type="button" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition">
-          + บันทึกเมนูลงฐานข้อมูล
-        </button>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm">
+        <div class="text-xs font-semibold text-amber-700 bg-amber-50 inline-block px-2.5 py-0.5 rounded-full">
+          🌾 คาร์บต่ำ
+        </div>
+        <div class="text-lg font-extrabold text-slate-900 mt-2">≤ 15 กรัม / มื้อ</div>
+        <p class="text-xs text-slate-500 mt-0.5">เหมาะกับสายคุมแป้งและคีโต</p>
       </div>
-
-      <div id="customResult" class="mt-4 hidden p-4 bg-emerald-50 rounded-xl border border-emerald-200"></div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm">
+        <div class="text-xs font-semibold text-purple-700 bg-purple-50 inline-block px-2.5 py-0.5 rounded-full">
+          💧 ไขมันต่ำ
+        </div>
+        <div class="text-lg font-extrabold text-slate-900 mt-2">≤ 5 กรัม / มื้อ</div>
+        <p class="text-xs text-slate-500 mt-0.5">ช่วยลดไขมันส่วนเกินต่อมื้อ</p>
+      </div>
     </section>
 
-    <!-- ส่วนตัวกรองและค้นหาเมนู -->
-    <section class="space-y-4">
-      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <h2 class="text-lg md:text-xl font-bold text-slate-800">🍽️ รายการอาหารและการคัดแยกตามเป้าหมาย</h2>
-        <div class="flex flex-wrap items-center gap-2">
-          <input id="searchInput" oninput="handleSearch()" type="text" placeholder="ค้นหาชื่อเมนู..." class="border border-slate-300 bg-white px-3.5 py-1.5 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-          <button data-goal="all" onclick="setGoal('all')" class="goal-btn px-3.5 py-1.5 rounded-full bg-emerald-600 text-white text-sm font-medium">ทั้งหมด</button>
-          <button data-goal="high-protein" onclick="setGoal('high-protein')" class="goal-btn px-3.5 py-1.5 rounded-full bg-blue-100 text-blue-800 hover:bg-blue-600 hover:text-white text-sm font-medium">💪 โปรตีนสูง</button>
-          <button data-goal="low-sugar" onclick="setGoal('low-sugar')" class="goal-btn px-3.5 py-1.5 rounded-full bg-green-100 text-green-800 hover:bg-green-600 hover:text-white text-sm font-medium">🚫 น้ำตาลต่ำ</button>
-          <button data-goal="low-carb" onclick="setGoal('low-carb')" class="goal-btn px-3.5 py-1.5 rounded-full bg-amber-100 text-amber-800 hover:bg-amber-600 hover:text-white text-sm font-medium">🌾 คาร์บต่ำ</button>
-          <button data-goal="low-fat" onclick="setGoal('low-fat')" class="goal-btn px-3.5 py-1.5 rounded-full bg-purple-100 text-purple-800 hover:bg-purple-600 hover:text-white text-sm font-medium">💧 ไขมันต่ำ</button>
+    <!-- Analyzer & Add Food Card -->
+    <section class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/90">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900">🔍 วิเคราะห์และเพิ่มเมนูใหม่</h2>
+          <p class="text-xs text-slate-500 mt-0.5">กรอกค่าสารอาหารต่อ 1 มื้อเพื่อประเมินแคลอรีและแท็กสารอาหาร หรือบันทึกลงรายการ</p>
+        </div>
+        <div class="flex gap-2">
+          <button
+            onclick="fillSampleMeal()"
+            type="button"
+            class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-lg font-semibold transition"
+          >
+            เติมข้อมูลตัวอย่างทดสอบ
+          </button>
+          <button
+            onclick="clearForm()"
+            type="button"
+            class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium transition"
+          >
+            ล้างช่องกรอก
+          </button>
         </div>
       </div>
 
-      <div id="foodList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div>
+          <label for="foodName" class="block text-xs font-semibold text-slate-600 mb-1">ชื่อเมนูอาหาร</label>
+          <input
+            id="foodName"
+            type="text"
+            placeholder="เช่น ข้าวไก่เทอริยากิ"
+            class="w-full border border-slate-300 bg-slate-50/50 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+        <div>
+          <label for="protein" class="block text-xs font-semibold text-blue-700 mb-1">โปรตีน (g)</label>
+          <input
+            id="protein"
+            type="number"
+            min="0"
+            step="0.1"
+            placeholder="0"
+            class="w-full border border-slate-300 bg-slate-50/50 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+        <div>
+          <label for="sugar" class="block text-xs font-semibold text-rose-700 mb-1">น้ำตาล (g)</label>
+          <input
+            id="sugar"
+            type="number"
+            min="0"
+            step="0.1"
+            placeholder="0"
+            class="w-full border border-slate-300 bg-slate-50/50 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+        <div>
+          <label for="carbs" class="block text-xs font-semibold text-amber-700 mb-1">คาร์โบไฮเดรต (g)</label>
+          <input
+            id="carbs"
+            type="number"
+            min="0"
+            step="0.1"
+            placeholder="0"
+            class="w-full border border-slate-300 bg-slate-50/50 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+        <div>
+          <label for="fat" class="block text-xs font-semibold text-purple-700 mb-1">ไขมัน (g)</label>
+          <input
+            id="fat"
+            type="number"
+            min="0"
+            step="0.1"
+            placeholder="0"
+            class="w-full border border-slate-300 bg-slate-50/50 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-3 mt-4">
+        <button
+          onclick="analyzeCustom()"
+          type="button"
+          class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-2.5 rounded-xl text-sm shadow-sm transition"
+        >
+          คัดแยกสารอาหารทันที
+        </button>
+        <button
+          onclick="saveNewFood()"
+          type="button"
+          class="bg-slate-900 hover:bg-slate-800 text-white font-semibold px-5 py-2.5 rounded-xl text-sm shadow-sm transition"
+        >
+          + บันทึกเมนูลงรายการ
+        </button>
+      </div>
+
+      <div id="customResult" class="mt-4 hidden p-4 bg-emerald-50/80 rounded-xl border border-emerald-200"></div>
     </section>
 
-    <!-- ส่วนแคมเปญการตลาดดิจิทัล -->
-    <section class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-      <h2 class="text-lg font-bold text-slate-800 mb-3">📣 แผนแคมเปญการตลาดดิจิทัลที่เชื่อมกับระบบ</h2>
-      <div id="campaignBox" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
-    </section>
-  </main>
+    <!-- Filter, Search & Food Cards -->
+    <section class="space-y-4">
+      <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200/90 space-y-3.5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900">🍽️ รายการอาหารและการคัดแยก</h2>
+            <span
+              id="resultCount"
+              class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full"
+            >
+              0 เมนู
+            </span>
+          </div>
+          <input
+            id="searchInput"
+            oninput="handleSearch()"
+            type="text"
+            placeholder="ค้นหาชื่อเมนู เช่น ไก่, สลัด, ชา..."
+            class="w-full sm:w-64 border border-slate-300 bg-slate-50 focus:bg-white px-4 py-2 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
 
-  <script src="app.js"></script>
-</body>
-</html>
+        <div class="flex flex-wrap gap-2">
+          <button
+            data-goal="all"
+            onclick="setGoal('all')"
+            class="goal-btn px-3.5 py-1.5 rounded-full bg-emerald-600 text-white text-xs sm:text-sm font-semibold transition"
+          >
+            ทั้งหมด
+          </button>
+          <button
+            data-goal="high-protein"
+            onclick="setGoal('high-protein')"
+            class="goal-btn px-3.5 py-1.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-600 hover:text-white text-xs sm:text-sm font-semibold transition"
+          >
+            💪 โปรตีนสูง
+          </button>
+          <button
+            data-goal="low-sugar"
+            onclick="setGoal('low-sugar')"
+            class="goal-btn px-3.5 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-600 hover:text-white text-xs sm:text-sm font-semibold transition"
+          >
+            🚫 น้ำตาลต่ำ
+          </button>
+          <button
+            data-goal="low-carb"
+            onclick="setGoal('low-carb')"
+            class="goal-btn px-3.5 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-600 hover:text-white text-xs sm:text-sm font-semibold transition"
+          >
+            🌾 คาร์บต่ำ
+          </button>
+          <button
+            data-goal="low-fat"
+            onclick="setGoal('low-fat')"
+            class="goal-btn px-3.5 py-1.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-600 hover:text-white text-xs sm:text-sm font-semibold transition"
+          >
+            💧 ไขมันต่ำ
+          </button
