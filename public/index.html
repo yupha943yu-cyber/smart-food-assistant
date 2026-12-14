@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NutriSort AI — ระบบผู้ช่วยเลือกอาหารอัจฉริยะ</title>
+  <title>ระบบช่วยดูแลสุขภาพด้านอาหาร</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-100/80 text-slate-800 min-h-screen flex flex-col">
@@ -13,7 +13,7 @@
     class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl bg-slate-900 text-white px-4 py-3 text-sm font-medium shadow-xl border border-slate-700"
   ></div>
 
-  <!-- Confirm Delete Modal (อยู่ในหน้าใส่/จัดการข้อมูลเท่านั้น) -->
+  <!-- Confirm Delete Modal -->
   <div
     id="deleteModal"
     class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-4"
@@ -60,39 +60,58 @@
             CAMPAIGN: กินเป็น เห็นผลไว • 4 วินาทีรู้ทันสารอาหาร
           </span>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            🥗 NutriSort AI: ระบบผู้ช่วยเลือกอาหารอัจฉริยะ
+            🥗 ระบบช่วยดูแลสุขภาพด้านอาหาร
           </h1>
           <p class="text-emerald-100 text-sm sm:text-base mt-1 max-w-2xl">
-            <b>หน้าแสดงเมนู</b> สำหรับดูและคัดกรองข้อมูล • <b>หน้าเพิ่มและจัดการข้อมูล</b> สำหรับวิเคราะห์ เพิ่ม แก้ไข และลบเมนู
+            <b>หน้าแสดงเมนู</b> สำหรับดูและคัดกรองข้อมูลสุขภาพอาหาร • <b>หน้าจัดการข้อมูล</b> สำหรับเข้าสู่ระบบเพื่อเพิ่ม แก้ไข และลบเมนู
           </p>
         </div>
-        <div
-          id="dbBadge"
-          class="bg-white/15 backdrop-blur-sm border border-white/25 px-4 py-2.5 rounded-xl text-xs font-semibold self-start lg:self-auto shrink-0"
-        >
-          กำลังตรวจสอบสถานะฐานข้อมูล...
+        <div class="flex flex-wrap items-center gap-2 self-start lg:self-auto shrink-0">
+          <div
+            id="dbBadge"
+            class="bg-white/15 backdrop-blur-sm border border-white/25 px-4 py-2.5 rounded-xl text-xs font-semibold"
+          >
+            กำลังตรวจสอบสถานะฐานข้อมูล...
+          </div>
+          <span
+            id="authStatusBadge"
+            class="bg-black/20 border border-white/20 px-3.5 py-2.5 rounded-xl text-xs font-semibold"
+          >
+            สถานะ: ยังไม่ได้เข้าสู่ระบบ
+          </span>
         </div>
       </div>
 
-      <nav aria-label="การสลับหน้าหลัก" class="mt-6 flex flex-wrap items-center gap-2.5 border-t border-white/15 pt-4">
+      <nav aria-label="การสลับหน้าหลัก" class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button
+            id="tab-menu"
+            type="button"
+            onclick="switchPage('menu')"
+            class="page-tab inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition shadow-sm"
+          >
+            <span>🍽️</span>
+            <span>หน้าแสดงเมนู</span>
+            <span id="navCountBadge" class="text-xs px-2 py-0.5 rounded-full bg-black/20">0</span>
+          </button>
+          <button
+            id="tab-add"
+            type="button"
+            onclick="switchPage('add')"
+            class="page-tab inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition shadow-sm"
+          >
+            <span>🔐</span>
+            <span>หน้าเพิ่ม / แก้ไข / ลบข้อมูล</span>
+          </button>
+        </div>
+
         <button
-          id="tab-menu"
+          id="logoutBtn"
           type="button"
-          onclick="switchPage('menu')"
-          class="page-tab inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition shadow-sm"
+          onclick="logoutUser()"
+          class="hidden items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-500/90 hover:bg-rose-600 text-white text-xs sm:text-sm font-bold transition"
         >
-          <span>🍽️</span>
-          <span>หน้าแสดงเมนู</span>
-          <span id="navCountBadge" class="text-xs px-2 py-0.5 rounded-full bg-black/20">0</span>
-        </button>
-        <button
-          id="tab-add"
-          type="button"
-          onclick="switchPage('add')"
-          class="page-tab inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition shadow-sm"
-        >
-          <span>✏️</span>
-          <span>หน้าเพิ่ม / แก้ไข / ลบข้อมูล</span>
+          <span>ออกจากระบบ</span>
         </button>
       </nav>
     </div>
@@ -223,194 +242,244 @@
       <div id="foodList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
     </section>
 
-    <!-- PAGE 2: หน้าเพิ่ม / แก้ไข / ลบข้อมูล -->
+    <!-- PAGE 2: หน้าล็อกอิน และ หน้าเพิ่ม / แก้ไข / ลบข้อมูล -->
     <section id="page-add" class="hidden space-y-6">
-      <!-- ฟอร์มเพิ่มเมนูใหม่ / แก้ไขเมนูเดิม -->
-      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/90">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
-          <div>
-            <span
-              id="formModeBadge"
-              class="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md"
-            >
-              โหมดเพิ่มเมนูใหม่
-            </span>
-            <h2 id="formHeading" class="text-xl font-bold text-slate-900 mt-1.5">
-              ➕ หน้าเพิ่มข้อมูลและวิเคราะห์สารอาหาร
-            </h2>
-            <p class="text-xs text-slate-500 mt-0.5">
-              การเพิ่มเมนูใหม่ต้องกรอกรหัสยืนยัน <span class="font-bold text-emerald-800">051</span> • หรือกดเลือก "แก้ไข" จากรายการด้านล่างเพื่ออัปเดตเมนูเดิม
-            </p>
-          </div>
-
-          <div class="flex flex-wrap gap-2">
-            <button
-              onclick="fillSampleMeal()"
-              type="button"
-              class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3.5 py-2 rounded-xl font-semibold transition"
-            >
-              เติมข้อมูลตัวอย่างทดสอบ
-            </button>
-            <button
-              onclick="cancelEditMode()"
-              type="button"
-              class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl font-medium transition"
-            >
-              ล้างฟอร์ม / โหมดเพิ่มใหม่
-            </button>
-            <button
-              onclick="switchPage('menu')"
-              type="button"
-              class="text-xs bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3.5 py-2 rounded-xl font-semibold transition"
-            >
-              ← ไปหน้าแสดงเมนู
-            </button>
-          </div>
+      <!-- หน้าล็อกอิน (แสดงเมื่อยังไม่ได้ล็อกอิน) -->
+      <div id="loginPanel" class="max-w-md mx-auto bg-white p-7 rounded-2xl shadow-sm border border-slate-200/90">
+        <div class="text-center mb-6">
+          <span class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 text-xl font-bold mb-3">
+            🔐
+          </span>
+          <h2 class="text-xl font-extrabold text-slate-900">เข้าสู่ระบบจัดการข้อมูลอาหาร</h2>
+          <p class="text-xs text-slate-500 mt-1">
+            ระบบช่วยดูแลสุขภาพด้านอาหาร • กรุณาล็อกอินก่อนเพิ่ม แก้ไข หรือลบเมนู
+          </p>
         </div>
 
-        <input id="editingFoodId" type="hidden" value="" />
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
-          <div class="lg:col-span-2">
-            <label for="foodName" class="block text-xs font-semibold text-slate-700 mb-1">ชื่อเมนูอาหาร *</label>
-            <input
-              id="foodName"
-              type="text"
-              placeholder="เช่น ข้าวไก่เทอริยากิ"
-              class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
+        <form id="loginForm" onsubmit="handleLoginSubmit(event)" class="space-y-4">
           <div>
-            <label for="mealType" class="block text-xs font-semibold text-slate-700 mb-1">ช่วงมื้อ / หมวดย่อย</label>
-            <select
-              id="mealType"
-              class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            >
-              <option value="มื้อเช้า">มื้อเช้า</option>
-              <option value="มื้อกลางวัน" selected>มื้อกลางวัน</option>
-              <option value="มื้อเย็น">มื้อเย็น</option>
-              <option value="ของว่าง / เครื่องดื่ม">ของว่าง / เครื่องดื่ม</option>
-              <option value="หลังออกกำลังกาย">หลังออกกำลังกาย</option>
-            </select>
-          </div>
-          <div>
-            <label for="protein" class="block text-xs font-semibold text-blue-700 mb-1">โปรตีน (g)</label>
-            <input
-              id="protein"
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder="0"
-              class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
-          <div>
-            <label for="sugar" class="block text-xs font-semibold text-rose-700 mb-1">น้ำตาล (g)</label>
-            <input
-              id="sugar"
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder="0"
-              class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
-          <div>
-            <label for="carbs" class="block text-xs font-semibold text-amber-700 mb-1">คาร์โบไฮเดรต (g)</label>
-            <input
-              id="carbs"
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder="0"
-              class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5 mt-3.5">
-          <div>
-            <label for="fat" class="block text-xs font-semibold text-purple-700 mb-1">ไขมัน (g)</label>
-            <input
-              id="fat"
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder="0"
-              class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
-          <div>
-            <label for="addFoodCode" class="block text-xs font-semibold text-emerald-800 mb-1">
-              รหัสเพิ่มเมนู (051) *
+            <label for="loginUsername" class="block text-xs font-semibold text-slate-700 mb-1">
+              ชื่อผู้ใช้ (Username)
             </label>
             <input
-              id="addFoodCode"
-              type="password"
-              inputmode="numeric"
-              maxlength="20"
-              placeholder="กรอกรหัส 051"
-              class="w-full border border-emerald-300 bg-emerald-50/40 focus:bg-white p-2.5 rounded-xl text-sm font-semibold tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              id="loginUsername"
+              type="text"
+              autocomplete="username"
+              placeholder="กรอกชื่อผู้ใช้"
+              class="w-full border border-slate-300 bg-slate-50/70 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
-          <div class="sm:col-span-2 lg:col-span-4 flex flex-wrap items-end gap-3">
-            <button
-              onclick="analyzeCustom()"
-              type="button"
-              class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-2.5 rounded-xl text-sm shadow-sm transition"
-            >
-              คัดแยกและดูสัดส่วนทันที
-            </button>
-            <button
-              id="submitFoodBtn"
-              onclick="submitFoodForm(false)"
-              type="button"
-              class="bg-slate-900 hover:bg-slate-800 text-white font-semibold px-5 py-2.5 rounded-xl text-sm shadow-sm transition"
-            >
-              + บันทึกเมนูใหม่
-            </button>
-            <button
-              id="submitAndViewBtn"
-              onclick="submitFoodForm(true)"
-              type="button"
-              class="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-5 py-2.5 rounded-xl text-sm shadow-sm transition"
-            >
-              บันทึกแล้วไปหน้าแสดงเมนู
-            </button>
-          </div>
-        </div>
 
-        <div id="customResult" class="mt-5 hidden p-5 bg-emerald-50/80 rounded-2xl border border-emerald-200"></div>
+          <div>
+            <label for="loginPassword" class="block text-xs font-semibold text-slate-700 mb-1">
+              รหัสผ่าน (Password)
+            </label>
+            <input
+              id="loginPassword"
+              type="password"
+              autocomplete="current-password"
+              placeholder="กรอกรหัสผ่าน"
+              class="w-full border border-slate-300 bg-slate-50/70 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          <button
+            id="loginSubmitBtn"
+            type="submit"
+            class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm transition"
+          >
+            เข้าสู่ระบบ
+          </button>
+        </form>
+
+        <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span>บัญชีเริ่มต้น: <b class="text-slate-700">admin</b> / รหัส: <b class="text-slate-700">051</b></span>
+          <button
+            type="button"
+            onclick="switchPage('menu')"
+            class="text-emerald-700 font-semibold hover:underline"
+          >
+            กลับหน้าแสดงเมนู
+          </button>
+        </div>
       </div>
 
-      <!-- ตาราง/รายการจัดการ แก้ไข และลบเมนู (เฉพาะในหน้าใส่ข้อมูลเท่านั้น) -->
-      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/90 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h3 class="text-lg font-bold text-slate-900">🛠️ รายการจัดการ แก้ไข และลบเมนู</h3>
-            <p class="text-xs text-slate-500 mt-0.5">
-              กด "แก้ไข" เพื่อนำข้อมูลขึ้นไปแก้บนฟอร์มด้านบน หรือกด "ลบ" เพื่อลบเมนูออกจากระบบ
-            </p>
+      <!-- พื้นที่เพิ่ม แก้ไข และลบเมนู (แสดงเมื่อล็อกอินแล้วเท่านั้น) -->
+      <div id="managementWorkspace" class="hidden space-y-6">
+        <!-- ฟอร์มเพิ่มเมนูใหม่ / แก้ไขเมนูเดิม -->
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/90">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+            <div>
+              <span
+                id="formModeBadge"
+                class="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md"
+              >
+                โหมดเพิ่มเมนูใหม่
+              </span>
+              <h2 id="formHeading" class="text-xl font-bold text-slate-900 mt-1.5">
+                ➕ หน้าเพิ่มข้อมูลและวิเคราะห์สารอาหาร
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">
+                กรอกข้อมูลเพื่อวิเคราะห์หรือเพิ่มเมนูใหม่ หรือกดเลือก "แก้ไข" จากรายการด้านล่างเพื่ออัปเดตเมนูเดิม
+              </p>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button
+                onclick="fillSampleMeal()"
+                type="button"
+                class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3.5 py-2 rounded-xl font-semibold transition"
+              >
+                เติมข้อมูลตัวอย่างทดสอบ
+              </button>
+              <button
+                onclick="cancelEditMode()"
+                type="button"
+                class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl font-medium transition"
+              >
+                ล้างฟอร์ม / โหมดเพิ่มใหม่
+              </button>
+              <button
+                onclick="switchPage('menu')"
+                type="button"
+                class="text-xs bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3.5 py-2 rounded-xl font-semibold transition"
+              >
+                ← ไปหน้าแสดงเมนู
+              </button>
+            </div>
           </div>
-          <div class="flex items-center gap-2">
-            <input
-              id="manageSearchInput"
-              oninput="renderManageList()"
-              type="text"
-              placeholder="กรองชื่อเมนูที่ต้องการแก้/ลบ..."
-              class="border border-slate-300 bg-slate-50 focus:bg-white px-3.5 py-2 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-            <button
-              type="button"
-              onclick="resetSeedFoods()"
-              class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition"
-            >
-              รีเซ็ตตัวอย่าง
-            </button>
+
+          <input id="editingFoodId" type="hidden" value="" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
+            <div class="lg:col-span-2">
+              <label for="foodName" class="block text-xs font-semibold text-slate-700 mb-1">ชื่อเมนูอาหาร *</label>
+              <input
+                id="foodName"
+                type="text"
+                placeholder="เช่น ข้าวไก่เทอริยากิ"
+                class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <div>
+              <label for="mealType" class="block text-xs font-semibold text-slate-700 mb-1">ช่วงมื้อ / หมวดย่อย</label>
+              <select
+                id="mealType"
+                class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                <option value="มื้อเช้า">มื้อเช้า</option>
+                <option value="มื้อกลางวัน" selected>มื้อกลางวัน</option>
+                <option value="มื้อเย็น">มื้อเย็น</option>
+                <option value="ของว่าง / เครื่องดื่ม">ของว่าง / เครื่องดื่ม</option>
+                <option value="หลังออกกำลังกาย">หลังออกกำลังกาย</option>
+              </select>
+            </div>
+            <div>
+              <label for="protein" class="block text-xs font-semibold text-blue-700 mb-1">โปรตีน (g)</label>
+              <input
+                id="protein"
+                type="number"
+                min="0"
+                step="0.1"
+                placeholder="0"
+                class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <div>
+              <label for="sugar" class="block text-xs font-semibold text-rose-700 mb-1">น้ำตาล (g)</label>
+              <input
+                id="sugar"
+                type="number"
+                min="0"
+                step="0.1"
+                placeholder="0"
+                class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <div>
+              <label for="carbs" class="block text-xs font-semibold text-amber-700 mb-1">คาร์โบไฮเดรต (g)</label>
+              <input
+                id="carbs"
+                type="number"
+                min="0"
+                step="0.1"
+                placeholder="0"
+                class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
           </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-3.5">
+            <div>
+              <label for="fat" class="block text-xs font-semibold text-purple-700 mb-1">ไขมัน (g)</label>
+              <input
+                id="fat"
+                type="number"
+                min="0"
+                step="0.1"
+                placeholder="0"
+                class="w-full border border-slate-300 bg-slate-50/60 focus:bg-white p-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <div class="sm:col-span-2 flex flex-wrap items-end gap-3">
+              <button
+                onclick="analyzeCustom()"
+                type="button"
+                class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-2.5 rounded-xl text-sm shadow-sm transition"
+              >
+                คัดแยกและดูสัดส่วนทันที
+              </button>
+              <button
+                id="submitFoodBtn"
+                onclick="submitFoodForm(false)"
+                type="button"
+                class="bg-slate-900 hover:bg-slate-800 text-white font-semibold px-5 py-2.5 rounded-xl text-sm shadow-sm transition"
+              >
+                + บันทึกเมนูใหม่
+              </button>
+              <button
+                id="submitAndViewBtn"
+                onclick="submitFoodForm(true)"
+                type="button"
+                class="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-5 py-2.5 rounded-xl text-sm shadow-sm transition"
+              >
+                บันทึกแล้วไปหน้าแสดงเมนู
+              </button>
+            </div>
+          </div>
+
+          <div id="customResult" class="mt-5 hidden p-5 bg-emerald-50/80 rounded-2xl border border-emerald-200"></div>
         </div>
 
-        <div id="manageFoodList" class="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden"></div>
+        <!-- ตาราง/รายการจัดการ แก้ไข และลบเมนู (เฉพาะในหน้าใส่ข้อมูลเท่านั้น) -->
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/90 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-bold text-slate-900">🛠️ รายการจัดการ แก้ไข และลบเมนู</h3>
+              <p class="text-xs text-slate-500 mt-0.5">
+                กด "แก้ไข" เพื่อนำข้อมูลขึ้นไปแก้บนฟอร์มด้านบน หรือกด "ลบ" เพื่อลบเมนูออกจากระบบ
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input
+                id="manageSearchInput"
+                oninput="renderManageList()"
+                type="text"
+                placeholder="กรองชื่อเมนูที่ต้องการแก้/ลบ..."
+                class="border border-slate-300 bg-slate-50 focus:bg-white px-3.5 py-2 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button
+                type="button"
+                onclick="resetSeedFoods()"
+                class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition"
+              >
+                รีเซ็ตตัวอย่าง
+              </button>
+            </div>
+          </div>
+
+          <div id="manageFoodList" class="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden"></div>
+        </div>
       </div>
     </section>
 
@@ -427,7 +496,7 @@
   </main>
 
   <footer class="border-t border-slate-200 bg-white py-4 px-6 text-center text-xs text-slate-500">
-    NutriSort AI — ระบบผู้ช่วยเลือกอาหารอัจฉริยะ (โปรตีน • น้ำตาล • คาร์โบไฮเดรต • ไขมัน)
+    ระบบช่วยดูแลสุขภาพด้านอาหาร — คัดแยกและวิเคราะห์ โปรตีน • น้ำตาล • คาร์โบไฮเดรต • ไขมัน
   </footer>
 
   <script src="app.js"></script>

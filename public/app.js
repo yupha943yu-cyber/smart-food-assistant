@@ -1,9 +1,14 @@
+const AUTH_STORAGE_KEY = 'food_health_auth_token';
+const USER_STORAGE_KEY = 'food_health_auth_user';
+
 let activePage = 'menu';
 let currentGoal = 'all';
 let currentSort = 'default';
 let allFoodsCache = [];
 let pendingDelete = null;
 let toastTimer = null;
+let authToken = localStorage.getItem(AUTH_STORAGE_KEY) || '';
+let authUser = localStorage.getItem(USER_STORAGE_KEY) || '';
 
 function showToast(message, type = 'success') {
   const toast = document.getElementById('toast');
@@ -26,6 +31,131 @@ function escapeHtml(text) {
     .replaceAll("'", '&#39;');
 }
 
+function getAuthHeaders(includeJson = true) {
+  const headers = {};
+  if (includeJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+  return headers;
+}
+
+function updateAuthUI() {
+  const isLoggedIn = Boolean(authToken && authUser);
+  const badge = document.getElementById('authStatusBadge');
+  const logoutBtn = document.getElementById('logoutBtn');
+  const loginPanel = document.getElementById('loginPanel');
+  const workspace = document.getElementById('managementWorkspace');
+
+  if (isLoggedIn) {
+    badge.textContent = `🟢 เข้าสู่ระบบแล้ว: ${authUser}`;
+    logoutBtn.classList.remove('hidden');
+    logoutBtn.classList.add('inline-flex');
+    loginPanel.classList.add('hidden');
+    workspace.classList.remove('hidden');
+    renderManageList();
+  } else {
+    badge.textContent = '🔒 สถานะ: ยังไม่ได้เข้าสู่ระบบ';
+    logoutBtn.classList.add('hidden');
+    logoutBtn.classList.remove('inline-flex');
+    loginPanel.classList.remove('hidden');
+    workspace.classList.add('hidden');
+  }
+}
+
+async function verifyExistingSession() {
+  if (!authToken) {
+    authUser = '';
+    updateAuthUI();
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/auth/session', {
+      headers: getAuthHeaders(false)
+    });
+    const data = await res.json();
+    if (data.authenticated && data.user) {
+      authUser = data.user;
+      localStorage.setItem(USER_STORAGE_KEY, authUser);
+    } else {
+      authToken = '';
+      authUser = '';
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(USER_STORAGE_KEY);
+    }
+  } catch {
+    // คงค่าเดิมไว้หากเครือข่ายชะงักชั่วคราว
+  }
+  updateAuthUI();
+}
+
+async function handleLoginSubmit(event) {
+  event.preventDefault();
+  const username = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value.trim();
+  const btn = document.getElementById('loginSubmitBtn');
+
+  if (!username || !password) {
+    showToast('กรุณากรอกชื่อผู้ใช้และรหัสผ่าน', 'error');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'กำลังตรวจสอบ...';
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    const data = await res.json();
+
+    if (!res.ok || !data.token) {
+      showToast(data.error || 'เข้าสู่ระบบไม่สำเร็จ', 'error');
+      return;
+    }
+
+    authToken = data.token;
+    authUser = data.user;
+    localStorage.setItem(AUTH_STORAGE_KEY, authToken);
+    localStorage.setItem(USER_STORAGE_KEY, authUser);
+
+    document.getElementById('loginPassword').value = '';
+    updateAuthUI();
+    await loadFoods();
+    showToast(`เข้าสู่ระบบสำเร็จ (${authUser})`);
+  } catch {
+    showToast('เกิดข้อผิดพลาดในการเชื่อมต่อเพื่อเข้าสู่ระบบ', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'เข้าสู่ระบบ';
+  }
+}
+
+async function logoutUser() {
+  try {
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: getAuthHeaders(false)
+    });
+  } catch {
+    // ไม่บล็อกการออกจากระบบฝั่งไคลเอนต์
+  }
+
+  authToken = '';
+  authUser = '';
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+  localStorage.removeItem(USER_STORAGE_KEY);
+  cancelEditMode();
+  closeDeleteModal();
+  updateAuthUI();
+  showToast('ออกจากระบบเรียบร้อยแล้ว');
+}
+
 function switchPage(pageName) {
   activePage = pageName === 'add' ? 'add' : 'menu';
   const menuSection = document.getElementById('page-menu');
@@ -42,7 +172,7 @@ function switchPage(pageName) {
     menuTab.className =
       'page-tab inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition bg-white/15 text-white hover:bg-white/25';
     window.location.hash = '#add';
-    renderManageList();
+    updateAuthUI();
   } else {
     addSection.classList.add('hidden');
     menuSection.classList.remove('hidden');
@@ -65,8 +195,7 @@ function readFormValues() {
     protein: Number(document.getElementById('protein').value) || 0,
     sugar: Number(document.getElementById('sugar').value) || 0,
     carbs: Number(document.getElementById('carbs').value) || 0,
-    fat: Number(document.getElementById('fat').value) || 0,
-    addCode: document.getElementById('addFoodCode').value.trim()
+    fat: Number(document.getElementById('fat').value) || 0
   };
 }
 
@@ -98,12 +227,17 @@ function cancelEditMode() {
   document.getElementById('sugar').value = '';
   document.getElementById('carbs').value = '';
   document.getElementById('fat').value = '';
-  document.getElementById('addFoodCode').value = '';
   document.getElementById('customResult').classList.add('hidden');
   syncFormModeUI(false);
 }
 
 function startEditFood(id) {
+  if (!authToken) {
+    showToast('กรุณาเข้าสู่ระบบก่อนแก้ไขเมนู', 'error');
+    switchPage('add');
+    return;
+  }
+
   const target = allFoodsCache.find((item) => String(item.id) === String(id));
   if (!target) {
     showToast('ไม่พบข้อมูลเมนูที่ต้องการแก้ไข', 'error');
@@ -132,7 +266,6 @@ function fillSampleMeal() {
   document.getElementById('sugar').value = 4;
   document.getElementById('carbs').value = 26;
   document.getElementById('fat').value = 6;
-  document.getElementById('addFoodCode').value = '051';
   analyzeCustom();
 }
 
@@ -239,7 +372,7 @@ function renderDisplayMenuList(items) {
             onclick="switchPage('add')"
             class="text-xs font-semibold text-slate-700 hover:underline"
           >
-            ไปหน้าเพิ่มเมนูใหม่
+            ไปหน้าจัดการข้อมูล
           </button>
         </div>
       </div>
@@ -420,10 +553,26 @@ async function resetFilters() {
 }
 
 async function resetSeedFoods() {
+  if (!authToken) {
+    showToast('กรุณาเข้าสู่ระบบก่อนรีเซ็ตข้อมูลตัวอย่าง', 'error');
+    updateAuthUI();
+    return;
+  }
+
   try {
-    const res = await fetch('/api/foods/reset-seed', { method: 'POST' });
+    const res = await fetch('/api/foods/reset-seed', {
+      method: 'POST',
+      headers: getAuthHeaders(false)
+    });
     const data = await res.json();
     if (!res.ok) {
+      if (res.status === 401) {
+        authToken = '';
+        authUser = '';
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.removeItem(USER_STORAGE_KEY);
+        updateAuthUI();
+      }
       showToast(data.error || 'ไม่สามารถรีเซ็ตข้อมูลได้', 'error');
       return;
     }
@@ -436,6 +585,12 @@ async function resetSeedFoods() {
 }
 
 function openDeleteModal(encodedId, encodedName) {
+  if (!authToken) {
+    showToast('กรุณาเข้าสู่ระบบก่อนลบเมนู', 'error');
+    updateAuthUI();
+    return;
+  }
+
   const id = decodeURIComponent(encodedId);
   const name = decodeURIComponent(encodedName);
   pendingDelete = { id, name };
@@ -461,11 +616,20 @@ async function confirmDeleteFood() {
 
   try {
     const res = await fetch(`/api/foods/${encodeURIComponent(id)}`, {
-      method: 'DELETE'
+      method: 'DELETE',
+      headers: getAuthHeaders(false)
     });
     const data = await res.json();
 
     if (!res.ok) {
+      if (res.status === 401) {
+        authToken = '';
+        authUser = '';
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.removeItem(USER_STORAGE_KEY);
+        closeDeleteModal();
+        updateAuthUI();
+      }
       showToast(data.error || 'ลบเมนูไม่สำเร็จ', 'error');
       return;
     }
@@ -533,6 +697,12 @@ async function analyzeCustom() {
 }
 
 async function submitFoodForm(goToMenuAfterSave = false) {
+  if (!authToken) {
+    showToast('กรุณาเข้าสู่ระบบก่อนบันทึกข้อมูลเมนู', 'error');
+    updateAuthUI();
+    return;
+  }
+
   const payload = readFormValues();
   if (!payload.name) {
     showToast('กรุณากรอกชื่อเมนูอาหารก่อนบันทึกครับ', 'error');
@@ -541,39 +711,31 @@ async function submitFoodForm(goToMenuAfterSave = false) {
   }
 
   const isEditing = Boolean(payload.id);
-
-  if (!isEditing) {
-    if (!payload.addCode) {
-      showToast('กรุณากรอกรหัสยืนยันการเพิ่มเมนูอาหาร (051)', 'error');
-      document.getElementById('addFoodCode').focus();
-      return;
-    }
-    if (payload.addCode !== '051') {
-      showToast('รหัสเพิ่มเมนูไม่ถูกต้อง (ต้องเป็น 051)', 'error');
-      document.getElementById('addFoodCode').focus();
-      return;
-    }
-  }
-
   const url = isEditing ? `/api/foods/${encodeURIComponent(payload.id)}` : '/api/foods';
   const method = isEditing ? 'PUT' : 'POST';
 
   const res = await fetch(url, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders(true),
     body: JSON.stringify({
       name: payload.name,
       mealType: payload.mealType,
       protein: payload.protein,
       sugar: payload.sugar,
       carbs: payload.carbs,
-      fat: payload.fat,
-      addCode: payload.addCode
+      fat: payload.fat
     })
   });
   const data = await res.json();
 
   if (!res.ok) {
+    if (res.status === 401) {
+      authToken = '';
+      authUser = '';
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(USER_STORAGE_KEY);
+      updateAuthUI();
+    }
     showToast(data.error || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
     return;
   }
@@ -582,7 +744,6 @@ async function submitFoodForm(goToMenuAfterSave = false) {
     cancelEditMode();
     showToast(`อัปเดตเมนู "${data.name}" เรียบร้อยแล้ว`);
   } else {
-    document.getElementById('addFoodCode').value = '';
     showToast(`บันทึกเมนู "${data.name}" เรียบร้อยแล้ว`);
   }
 
@@ -614,6 +775,7 @@ async function loadCampaign() {
 const initialHash = window.location.hash === '#add' ? 'add' : 'menu';
 switchPage(initialHash);
 syncFormModeUI(false);
+verifyExistingSession();
 checkHealth();
 updateGoalButtons();
 loadFoods();

@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const crypto = require('crypto');
 require('dotenv').config();
 const { createClient } = require('@supabase/supabase-js');
 
@@ -13,8 +14,67 @@ const supabase = hasSupabase
   ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY)
   : null;
 
-// รหัสยืนยันการเพิ่มเมนูอาหาร (ค่าเริ่มต้นคือ 051)
-const ADD_FOOD_CODE = String(process.env.ADD_FOOD_PIN || '051').trim();
+// ข้อมูลบัญชีสำหรับเข้าสู่ระบบจัดการเมนู (ตั้งค่าใน .env ได้: ADMIN_USER, ADMIN_PASS)
+const ADMIN_USER = String(process.env.ADMIN_USER || 'admin').trim();
+const ADMIN_PASS = String(process.env.ADMIN_PASS || '051').trim();
+const SESSION_SECRET = String(
+  process.env.SESSION_SECRET ||
+    crypto.createHash('sha256').update(`${ADMIN_USER}:${ADMIN_PASS}:food-health-system`).digest('hex')
+);
+const activeTokens = new Set();
+
+function signToken(username) {
+  const payload = Buffer.from(
+    JSON.stringify({ user: username, iat: Date.now() })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAuthToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  if (!activeTokens.has(token)) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  if (sig.length !== expectedSig.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return parsed && parsed.user ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function extractTokenFromReq(req) {
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  const customHeader = String(req.headers['x-auth-token'] || '').trim();
+  return customHeader || null;
+}
+
+function requireStaffAuth(req, res, next) {
+  const token = extractTokenFromReq(req);
+  const session = verifyAuthToken(token);
+  if (!session) {
+    return res.status(401).json({
+      error: 'กรุณาเข้าสู่ระบบก่อนดำเนินการเพิ่ม แก้ไข หรือลบข้อมูลเมนู'
+    });
+  }
+  req.user = session;
+  return next();
+}
 
 const SEED_FOODS = [
   {
@@ -249,11 +309,54 @@ async function getAllFoods() {
   return localFoods;
 }
 
+// API: เข้าสู่ระบบผู้ดูแล/จัดการข้อมูลอาหาร
+app.post('/api/auth/login', (req, res) => {
+  const { username = '', password = '' } = req.body || {};
+  const cleanUser = String(username).trim();
+  const cleanPass = String(password).trim();
+
+  if (!cleanUser || !cleanPass) {
+    return res.status(400).json({ error: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน' });
+  }
+
+  if (cleanUser !== ADMIN_USER || cleanPass !== ADMIN_PASS) {
+    return res.status(401).json({ error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
+  }
+
+  const token = signToken(cleanUser);
+  activeTokens.add(token);
+
+  return res.json({
+    authenticated: true,
+    user: cleanUser,
+    token
+  });
+});
+
+// API: ตรวจสอบสถานะการเข้าสู่ระบบ
+app.get('/api/auth/session', (req, res) => {
+  const token = extractTokenFromReq(req);
+  const session = verifyAuthToken(token);
+  if (!session) {
+    return res.json({ authenticated: false, user: null });
+  }
+  return res.json({ authenticated: true, user: session.user });
+});
+
+// API: ออกจากระบบ
+app.post('/api/auth/logout', (req, res) => {
+  const token = extractTokenFromReq(req);
+  if (token) {
+    activeTokens.delete(token);
+  }
+  return res.json({ authenticated: false });
+});
+
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
+    systemName: 'ระบบช่วยดูแลสุขภาพด้านอาหาร',
     databaseMode: hasSupabase ? 'supabase-postgresql' : 'local-memory-fallback',
-    addCodeRequired: true,
     totalSeedCount: SEED_FOODS.length,
     timestamp: new Date().toISOString()
   });
@@ -310,18 +413,9 @@ app.post('/api/analyze', (req, res) => {
   res.json(enrichFood(draft));
 });
 
-app.post('/api/foods', async (req, res) => {
+app.post('/api/foods', requireStaffAuth, async (req, res) => {
   try {
     const body = req.body || {};
-    const providedCode = String(body.addCode ?? req.headers['x-add-code'] ?? '').trim();
-
-    if (!providedCode) {
-      return res.status(401).json({ error: 'กรุณากรอกรหัสยืนยันการเพิ่มเมนูอาหาร (051)' });
-    }
-    if (providedCode !== ADD_FOOD_CODE) {
-      return res.status(403).json({ error: 'รหัสยืนยันการเพิ่มเมนูอาหารไม่ถูกต้อง' });
-    }
-
     const cleanName = String(body.name || '').trim();
     if (!cleanName) {
       return res.status(400).json({ error: 'กรุณาระบุชื่อเมนูอาหารก่อนบันทึก' });
@@ -356,7 +450,7 @@ app.post('/api/foods', async (req, res) => {
   }
 });
 
-app.put('/api/foods/:id', async (req, res) => {
+app.put('/api/foods/:id', requireStaffAuth, async (req, res) => {
   try {
     const targetId = normalizeId(req.params.id);
     const body = req.body || {};
@@ -404,7 +498,7 @@ app.put('/api/foods/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/foods/:id', async (req, res) => {
+app.delete('/api/foods/:id', requireStaffAuth, async (req, res) => {
   try {
     const targetId = normalizeId(req.params.id);
 
@@ -437,7 +531,7 @@ app.delete('/api/foods/:id', async (req, res) => {
   }
 });
 
-app.post('/api/foods/reset-seed', async (req, res) => {
+app.post('/api/foods/reset-seed', requireStaffAuth, async (req, res) => {
   try {
     if (!hasSupabase) {
       localFoods = SEED_FOODS.map((item) => ({ ...item }));
@@ -469,7 +563,7 @@ app.get('/api/campaign', (req, res) => {
       {
         channel: 'Facebook / IG Ads',
         hook: 'สไลด์ 4 การ์ด 4 สารอาหารหลัก: โปรตีนสูง • น้ำตาลต่ำ • คาร์บต่ำ • ไขมันต่ำ',
-        cta: 'กดเข้าหน้าเพิ่มและจัดการเมนูเพื่อทดลองคำนวณมื้อนี้'
+        cta: 'กดเข้าหน้าจัดการข้อมูลเพื่อทดลองคำนวณมื้อนี้'
       },
       {
         channel: 'LINE OA',
@@ -483,6 +577,6 @@ app.get('/api/campaign', (req, res) => {
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(
-    `NutriSort AI running on http://localhost:${PORT} (${hasSupabase ? 'Supabase' : 'Local Mode'})`
+    `ระบบช่วยดูแลสุขภาพด้านอาหาร running on http://localhost:${PORT} (${hasSupabase ? 'Supabase' : 'Local Mode'})`
   );
 });
